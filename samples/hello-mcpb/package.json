@@ -1,0 +1,7 @@
+{
+  "name": "hello-mcpb",
+  "version": "0.1.0",
+  "description": "MCPB generator で作った動作確認用サンプル (挨拶と足し算のツール)",
+  "main": "server/index.js",
+  "license": "MIT"
+}

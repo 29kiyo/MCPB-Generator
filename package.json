@@ -1,0 +1,88 @@
+{
+  "name": "mcpb-generator",
+  "version": "0.1.0",
+  "description": "MCP サーバー / API / 設定JSON から .mcpb を作るデスクトップツール",
+  "private": true,
+  "main": "dist/main/main.js",
+  "author": "owner",
+  "license": "MIT",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc --noEmit",
+    "build:main": "node scripts/build-main.mjs",
+    "build": "npm run typecheck && node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && node scripts/build-main.mjs && vite build",
+    "start": "electron .",
+    "cli": "node dist/cli/cli.js",
+    "test": "node scripts/build-main.mjs && node test/core.test.mjs",
+    "dist": "npm run build && node scripts/gen-licenses.mjs && electron-builder --win --publish never",
+    "installer": "node scripts/make-installer.mjs",
+    "bench": "node scripts/bench-startup.mjs",
+    "licenses": "node scripts/gen-licenses.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@fontsource/biz-udpgothic": "^5.3.1",
+    "@fontsource/saira-stencil-one": "^5.3.1",
+    "@types/node": "^26.6.11",
+    "@types/node-forge": "^1.3.14",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "dompurify": "^3.5.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "fflate": "^0.8.4",
+    "ignore": "^7.0.17",
+    "marked": "^18.4.1",
+    "monaco-editor": "^0.58.0",
+    "node-forge": "^1.4.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "yaml": "^2.9.1"
+  },
+  "build": {
+    "appId": "dev.owner.mcpb-generator",
+    "productName": "MCPB Generator",
+    "files": [
+      "dist/**/*",
+      "!dist/cli/**",
+      "!dist/core/**",
+      "!**/*.map",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/esbuild/**",
+      "node_modules/@esbuild/**"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        "zip"
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "MCPB-Generator-${version}-win-x64.${ext}"
+    },
+    "electronLanguages": [
+      "ja",
+      "en-US"
+    ],
+    "extraResources": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "THIRD-PARTY-NOTICES.txt",
+        "to": "THIRD-PARTY-NOTICES.txt"
+      }
+    ]
+  }
+}

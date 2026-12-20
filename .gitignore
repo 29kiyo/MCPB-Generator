@@ -1,0 +1,27 @@
+# 依存関係・ビルド成果物
+node_modules/
+dist/
+release/
+*.tgz
+
+# このアプリが作るもの (プロジェクトごとの設定・履歴・出力)
+dist-mcpb/
+.mcpbgen/
+.upstream/
+
+# 秘密情報 (署名用の証明書・鍵、環境変数ファイル)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ログ・OS・エディタ
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

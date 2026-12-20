@@ -1,0 +1,55 @@
+{
+  "manifest_version": "0.2",
+  "name": "hello-mcpb",
+  "display_name": "Hello MCPB (動作確認用)",
+  "version": "0.1.0",
+  "description": "MCPB generator で作った動作確認用サンプル (挨拶と足し算のツール)",
+  "author": {
+    "name": "MCPB Generator"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
+      "env": {
+        "GREETING": "${user_config.greeting}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "greet",
+      "description": "名前を受け取って挨拶を返します"
+    },
+    {
+      "name": "add",
+      "description": "2 つの数を足します"
+    }
+  ],
+  "keywords": [
+    "mcp"
+  ],
+  "license": "MIT",
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  },
+  "user_config": {
+    "greeting": {
+      "type": "string",
+      "title": "挨拶の言葉",
+      "description": "greet ツールが使う挨拶 (例: こんにちは)",
+      "default": "こんにちは"
+    }
+  }
+}
