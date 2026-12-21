@@ -423,6 +423,18 @@ function dropPlaceholderDefaults(conf: ReturnType<typeof envToConfig>, env: Reco
   }
 }
 
+const CMD_SHELL = /(^|[\\/])cmd(\.exe)?$/i;
+
+/**
+ * 設定ファイルに書くのと同じ形で、そのまま起動できるか。
+ * コマンド自体に %NAME% や先頭の ~ があると、CreateProcess は展開しないのでランチャーが必要。引数の %NAME% は、cmd.exe なら自分で展開できる。
+ */
+export function canRunDirect(v: { command: string; args: string[] }): boolean {
+  if (/%|^~/.test(v.command)) return false;
+  const needsExpansion = v.args.some((a) => /%[A-Za-z_][A-Za-z0-9_]*%|^~(?=$|[\\/])/.test(a));
+  return !needsExpansion || CMD_SHELL.test(v.command);
+}
+
 function buildLauncherProject(g: WebMcpGroup, outDir: string, o: { lang: Lang; sourceUrl?: string; pageTitle?: string }): ConvertResult {
   const L = pick(o.lang);
   fs.mkdirSync(outDir, { recursive: true });
@@ -449,7 +461,19 @@ function buildLauncherProject(g: WebMcpGroup, outDir: string, o: { lang: Lang; s
     keywords: ['mcp'],
     compatibility: { platforms, runtimes: { node: '>=18.0.0' } },
   };
-  for (const k of platforms) m.server.mcp_config.platform_overrides[k] = { args: argsOf(byPlat[k]!) };
+  // そのまま起動できる設定は、ランチャー (Node) を通さずに直接起動する。設定ファイルに書く場合と同じ起動方法で、いちばん確実
+  let allDirect = true;
+  for (const k of platforms) {
+    const v = byPlat[k]!;
+    if (canRunDirect(v)) m.server.mcp_config.platform_overrides[k] = { command: v.command, args: v.args };
+    else {
+      allDirect = false;
+      m.server.mcp_config.platform_overrides[k] = { command: 'node', args: argsOf(v) };
+    }
+  }
+  if (allDirect) delete m.compatibility!.runtimes;
+  // platform_overrides が無視されても直接起動できるように、基本の設定も直接起動にする
+  if (canRunDirect(first)) Object.assign(m.server.mcp_config, { command: first.command, args: first.args });
   if (/^https?:\/\//.test(o.sourceUrl ?? '')) m.homepage = o.sourceUrl;
   if (Object.keys(conf.user_config).length) {
     m.user_config = conf.user_config;
@@ -462,7 +486,7 @@ function buildLauncherProject(g: WebMcpGroup, outDir: string, o: { lang: Lang; s
     `# ${g.name}\n\n${L('Web ページに書かれていた設定から、MCPB Generator が作成しました。', 'Created by MCPB Generator from a configuration found on a web page.')}\n\n${o.sourceUrl ? `${L('取り込み元', 'Source')}: ${o.sourceUrl}\n\n` : ''}${L('起動コマンド', 'Launch commands')}:\n\n${cmds}\n`,
     'utf8',
   );
-  warnings.push(L(`この .mcpb は、${g.name} の実行ファイルを起動するだけです。配布先の PC にも、そのアプリが入っている必要があります`, `This .mcpb only launches the ${g.name} executable; the target PC must have that app installed`));
+  warnings.push(L(`この .mcpb は、${g.name} の実行ファイルを起動するだけです。配布先の PC にも、そのアプリが入っている必要があります。アプリ側で MCP サーバーを有効にする操作が必要なときは、取り込み元のページの手順に従ってください`, `This .mcpb only launches the ${g.name} executable; the target PC must have that app installed`));
   if (platforms.length < 3) warnings.push(L(`対応 OS は ${platforms.join(' / ')} のみです`, `Only ${platforms.join(' / ')} are covered`));
   if (g.variants.some((v) => v.placeholder)) warnings.push(L('「YOUR_...」のような、書き換える前提の値が含まれています。内容を確認してください', 'It contains placeholder values such as "YOUR_..."; please review them'));
   return { outDir, manifest: orderManifest(m), notes: [], warnings };

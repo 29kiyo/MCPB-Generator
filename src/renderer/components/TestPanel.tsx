@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useApp } from '../store';
 import { Icon } from '../Icons';
 import { Field, HelpLink } from '../ui';
+import { LogDiagCard } from './Extras';
 import { setIn } from './ProjectPanel';
 
 export default function TestPanel() {
@@ -97,6 +98,12 @@ export default function TestPanel() {
             <span>{result.serverInfo?.name} {result.serverInfo?.version}</span>
             <span className="dim">{result.durationMs} ms / protocol {result.protocolVersion ?? '-'}</span>
             <div className="grow" />
+            <button className="btn small" onClick={() => {
+              let t = [`${result.ok ? 'PASS' : 'FAIL'} era=${result.era} (${result.eraDetail})`, result.command, result.error ?? '', ...result.hints, ...logs.map((l) => `${l.dir} ${l.text}`)].join('\n');
+              for (const [k, f] of Object.entries(uc)) { const v = String(values[k] ?? f.default ?? ''); if (f.sensitive && v) t = t.split(v).join('***').split(JSON.stringify(v).slice(1, -1)).join('***'); }
+              t = t.replace(/(Bearer\s+|(?:api[_-]?key|token|secret|password)["']?\s*[=:]\s*["']?)[^\s"',&]+/gi, '$1***');
+              guard(async () => { await navigator.clipboard.writeText(t); toast(L('結果をコピーしました (秘密の値は伏せています。貼る前に確認してください)', 'Copied with secrets masked; please check before sharing'), 'ok'); });
+            }}>{L('結果をコピー', 'Copy result')}</button>
             {result.ok && <button className="btn small" onClick={() => { setManifest({ ...setIn(m, ['tools'], result.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description.split('\n')[0].slice(0, 200) } : {}) }))), tools_generated: undefined } as any); toast(L('tools を manifest に反映しました (保存を忘れずに)', 'tools written to manifest (remember to save)'), 'ok'); }}>{L('ツール一覧を manifest に反映', 'Write tools to manifest')}</button>}
           </div>
           {result.error && <div style={{ color: 'var(--err)', marginTop: 8 }}>{result.error}</div>}
@@ -107,7 +114,8 @@ export default function TestPanel() {
               <tbody>{result.tools.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td className="dim">{(t.description ?? '').split('\n')[0].slice(0, 160)}</td></tr>)}</tbody>
             </table>
           )}
-          {result.ok && <div className="dim" style={{ marginTop: 6 }}>{L(`${result.tools.length} ツール / ${result.promptCount} プロンプト / ${result.resourceCount} リソース`, `${result.tools.length} tools / ${result.promptCount} prompts / ${result.resourceCount} resources`)}</div>}
+          {result.era && <div className="dim" style={{ marginTop: 6 }}>{L('プロトコル判定', 'Protocol era')}: {result.era === 'failed' ? L('両方失敗', 'both failed') : result.era}（{result.eraDetail}）</div>}
+      {result.ok && <div className="dim" style={{ marginTop: 6 }}>{L(`${result.tools.length} ツール / ${result.promptCount} プロンプト / ${result.resourceCount} リソース`, `${result.tools.length} tools / ${result.promptCount} prompts / ${result.resourceCount} resources`)}</div>}
         </div>
       )}
 
@@ -130,6 +138,7 @@ export default function TestPanel() {
           ))}
         </div>
       </div>
+      <LogDiagCard L={L} lang={lang} />
     </div>
   );
 }

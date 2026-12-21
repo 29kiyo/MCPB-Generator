@@ -431,9 +431,10 @@ await test('web: Roblox-style page (Windows + macOS blocks) -> one grouped serve
   const out = path.join(tmp, 'web-roblox');
   const r = await core.convertWebGroup(g, out, { lang: 'en', sourceUrl: d.url, pageTitle: d.title });
   const m = r.manifest;
-  assert.equal(m.server.mcp_config.platform_overrides.win32.args[1], 'cmd.exe');
-  assert.equal(m.server.mcp_config.platform_overrides.win32.args[3], '%LOCALAPPDATA%\\Roblox\\mcp.bat');
-  assert.equal(m.server.mcp_config.platform_overrides.darwin.args[1], '/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP');
+  // どちらの OS も、そのまま起動できる設定なので、ランチャーを通さずに、設定ファイルと同じ形で直接起動する
+  assert.deepEqual(m.server.mcp_config.platform_overrides.win32, { command: 'cmd.exe', args: ['/c', '%LOCALAPPDATA%\\Roblox\\mcp.bat'] });
+  assert.deepEqual(m.server.mcp_config.platform_overrides.darwin, { command: '/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP', args: [] });
+  assert.equal(m.compatibility.runtimes, undefined);
   assert.deepEqual([...m.compatibility.platforms].sort(), ['darwin', 'win32']);
   assert.equal(m.homepage, d.url);
   assert.ok(fs.existsSync(path.join(out, 'server', 'launcher.js')));
@@ -447,6 +448,52 @@ await test('web: launcher expands %VAR% and ~ in command and args', async () => 
   w(path.join(out, 'launcher.js'), core.LAUNCHER_SOURCE);
   const r = spawnSync(process.execPath, [path.join(out, 'launcher.js'), process.execPath, path.join(out, 'echo.js'), '%MCPB_TEST_VAR%', '~'], { env: { ...process.env, MCPB_TEST_VAR: 'expanded' }, encoding: 'utf8' });
   assert.equal(r.stdout.trim(), 'expanded|' + os.homedir());
+});
+
+await test('web: canRunDirect decides between a direct command and the launcher', async () => {
+  assert.equal(core.canRunDirect({ command: 'cmd.exe', args: ['/c', '%LOCALAPPDATA%\\x.bat'] }), true);
+  assert.equal(core.canRunDirect({ command: '/Applications/X.app/Contents/MacOS/x', args: [] }), true);
+  assert.equal(core.canRunDirect({ command: 'npx', args: ['-y', 'pkg'] }), true);
+  assert.equal(core.canRunDirect({ command: '%LOCALAPPDATA%\\x.exe', args: [] }), false);
+  assert.equal(core.canRunDirect({ command: '~/bin/x', args: [] }), false);
+  assert.equal(core.canRunDirect({ command: 'uvx', args: ['--with', '%FOO%'] }), false);
+  // 混在: コマンドに %VAR% を含む Windows 版はランチャー経由、macOS 版は直接
+  const out = path.join(tmp, 'web-mixed');
+  const g = { name: 'Mixed', variants: [{ platform: 'win32', command: '%LOCALAPPDATA%\\App\\srv.exe', args: ['--stdio'], env: {} }, { platform: 'darwin', command: '/Applications/App.app/srv', args: ['--stdio'], env: {} }] };
+  const r = await core.convertWebGroup(g, out, { lang: 'en' });
+  const po = r.manifest.server.mcp_config.platform_overrides;
+  assert.deepEqual(po.win32, { command: 'node', args: ['$' + '{__dirname}/server/launcher.js', '%LOCALAPPDATA%\\App\\srv.exe', '--stdio'] });
+  assert.deepEqual(po.darwin, { command: '/Applications/App.app/srv', args: ['--stdio'] });
+  assert.equal(r.manifest.compatibility.runtimes.node, '>=18.0.0');
+});
+
+await test('era probe: modern / silent / exiting sibling, and log diagnosis', async () => {
+  const run = async (name, js) => {
+    const root = path.join(tmp, 'era-' + name);
+    w(path.join(root, 's.js'), "require('readline').createInterface({ input: process.stdin }).on('line', (l) => { const m = JSON.parse(l); const send = (o) => console.log(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...o })); " + js + " });");
+    return core.runMcpTest({ root, manifest: { server: { mcp_config: { command: process.execPath, args: [path.join(root, 's.js')] } } }, values: {} });
+  };
+  const ok = "if (m.method === 'initialize') send({ result: { capabilities: {} } }); else if (m.method === 'tools/list') send({ result: { tools: [] } });";
+  const modern = await run('modern', "if (m.method === 'server/discover') send({ result: { supportedVersions: ['2026-07-28'], capabilities: {} } }); else if (m.method === 'tools/list') send({ result: { tools: [] } }); else if (m.id) send({ error: { code: -32601, message: 'no' } });");
+  assert.equal(modern.era, 'modern');
+  assert.equal(modern.ok, true);
+  assert.equal((await run('silent', ok)).era, 'legacy');
+  const exit = await run('exit', "if (m.method === 'server/discover') process.exit(1); " + ok);
+  assert.equal(exit.era, 'legacy');
+  assert.match(exit.eraDetail, /exited/);
+  assert.equal(core.diagnoseLog('Server transport closed unexpectedly').causes.length, 1);
+});
+
+await test('launcher: relays stdin/stdout through pipes and drops ELECTRON_RUN_AS_NODE', async () => {
+  const out = path.join(tmp, 'launcher-relay');
+  w(path.join(out, 'child.js'), "process.stdin.setEncoding('utf8'); let b = ''; process.stdin.on('data', (d) => (b += d)); process.stdin.on('end', () => console.log('GOT:' + b.trim().toUpperCase() + '|ERN=' + process.env.ELECTRON_RUN_AS_NODE));");
+  w(path.join(out, 'launcher.js'), core.LAUNCHER_SOURCE);
+  const r = spawnSync(process.execPath, [path.join(out, 'launcher.js'), process.execPath, path.join(out, 'child.js')], { input: 'hello\n', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 20000 });
+  assert.equal(r.stdout.trim(), 'GOT:HELLO|ERN=undefined', r.stderr);
+  // 子が先に終了したときの終了コードを、そのまま返す
+  w(path.join(out, 'exit3.js'), 'process.exit(3);');
+  const r2 = spawnSync(process.execPath, [path.join(out, 'launcher.js'), process.execPath, path.join(out, 'exit3.js')], { input: '', encoding: 'utf8', timeout: 20000 });
+  assert.equal(r2.status, 3);
 });
 
 await test('web: markdown source, comments / trailing commas, npx server converts, placeholders are not defaults', async () => {
@@ -634,3 +681,4 @@ try {
 } catch {
   /* Windows: 終了直後の子プロセスがフォルダを掴んでいることがある */
 }
+

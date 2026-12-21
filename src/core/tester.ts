@@ -103,6 +103,68 @@ export interface TestOptions {
   onLog?: (e: LogEntry) => void;
 }
 
+const modernMeta = () => ({
+  'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+  'io.modelcontextprotocol/clientInfo': { name: 'mcpb-generator', version: '0.1.0' },
+  'io.modelcontextprotocol/clientCapabilities': {},
+});
+
+interface Probe { era: 'modern' | 'legacy'; detail: string; died?: boolean; result?: any }
+
+function probeEra(start: () => ChildProcess, log: (dir: LogEntry['dir'], text: string) => void, ms = 8000): Promise<Probe> {
+  return new Promise((resolve) => {
+    let child: ChildProcess;
+    try {
+      child = start();
+    } catch (e: any) {
+      resolve({ era: 'legacy', detail: String(e?.message ?? e), died: true });
+      return;
+    }
+    let buf = '';
+    let done = false;
+    const finish = (p: Probe) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      // cmd.exe などの孫プロセスも残さず止める
+      if (child.exitCode === null && child.pid) {
+        if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('close', () => resolve(p)).on('error', () => resolve(p));
+        else {
+          child.kill();
+          resolve(p);
+        }
+      } else resolve(p);
+    };
+    const timer = setTimeout(() => finish({ era: 'legacy', detail: 'timeout' }), ms);
+    child.on('error', (e) => finish({ era: 'legacy', detail: e.message, died: true }));
+    child.on('close', (code) => finish({ era: 'legacy', detail: `sibling exited (code=${code})`, died: true }));
+    child.stdin?.on('error', () => {});
+    child.stderr?.on('data', () => {});
+    child.stdout?.on('data', (d) => {
+      buf += d.toString();
+      let i: number;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        let msg: any;
+        try {
+          msg = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (msg?.id !== 1 || msg.method) continue;
+        log('in', `[probe] ${line}`);
+        if (msg.result?.supportedVersions) finish({ era: 'modern', detail: 'server/discover OK', result: msg.result });
+        else if ([-32020, -32021, -32022].includes(msg.error?.code)) finish({ era: 'modern', detail: `modern error ${msg.error.code}` });
+        else finish({ era: 'legacy', detail: msg.error ? `error ${msg.error.code}` : 'unexpected reply' });
+      }
+    });
+    const req = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'server/discover', params: { _meta: modernMeta() } });
+    log('out', `[probe] ${req}`);
+    child.stdin?.write(req + '\n');
+  });
+}
+
 export async function runMcpTest(o: TestOptions): Promise<TestResult> {
   const lang = o.lang ?? 'ja';
   const L = pick(lang);
@@ -153,14 +215,26 @@ export async function runMcpTest(o: TestOptions): Promise<TestResult> {
   const shown = Object.keys(launch.env);
   if (shown.length) log('sys', `env: ${shown.join(', ')}`);
 
-  let child: ChildProcess;
-  try {
+  const spawnServer = (): ChildProcess => {
     const needsShell = process.platform === 'win32' && /^(npx|npm|uvx|uv|pnpm|yarn)$/i.test(command);
-    child = needsShell
+    return needsShell
       ? spawn([command, ...args.map((a) => (/\s/.test(a) ? `"${a}"` : a))].join(' '), [], { cwd: o.root, env, shell: true, windowsHide: true })
       : spawn(command, args, { cwd: o.root, env, windowsHide: true });
+  };
+
+  // Era probe: 本番とは別の短命プロセス (sibling) に server/discover を送る
+  const probe = await probeEra(spawnServer, log);
+  result.era = probe.era;
+  result.eraDetail = probe.detail;
+  log('sys', `era probe: ${probe.era} (${probe.detail})`);
+  if (probe.died) hints.push(L('確認用の別プロセス (sibling) が応答前に終了しました。同時に1つしか動けないサーバーや、起動直後に落ちる設定の可能性があります', 'The sibling probe process exited before replying (single-instance server or crashing launch)'));
+
+  let child: ChildProcess;
+  try {
+    child = spawnServer();
   } catch (e: any) {
     result.error = String(e?.message ?? e);
+    result.era = 'failed';
     result.durationMs = Date.now() - started;
     return result;
   }
@@ -245,18 +319,24 @@ export async function runMcpTest(o: TestOptions): Promise<TestResult> {
 
   const overall = o.timeoutMs ?? 25000;
   try {
-    const init = await Promise.race([
+    let init: any = null;
+    try {
+      init = await Promise.race([
       request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'mcpb-generator', version: '0.1.0' } }, Math.min(overall, 15000)),
       new Promise<never>((_, rej) => setTimeout(() => rej(new Error('overall timeout')), overall)),
-    ]);
-    result.serverInfo = init?.serverInfo;
+      ]);
+    } catch (e) {
+      if (probe.era !== 'modern') throw e;
+    }
+    const meta = init ? {} : { _meta: modernMeta() };
+    result.serverInfo = init?.serverInfo ?? probe.result?._meta?.['io.modelcontextprotocol/serverInfo'];
     result.protocolVersion = init?.protocolVersion;
-    send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-    const caps = init?.capabilities ?? {};
+    if (init) send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    const caps = init?.capabilities ?? probe.result?.capabilities ?? {};
     if (caps.tools !== undefined || true) {
       let cursor: string | undefined;
       for (let page = 0; page < 20; page++) {
-        const r = await request('tools/list', cursor ? { cursor } : {});
+        const r = await request('tools/list', cursor ? { cursor, ...meta } : { ...meta });
         for (const t of (r?.tools ?? []) as ToolInfo[]) result.tools.push({ name: t.name, description: t.description, inputSchema: t.inputSchema });
         cursor = r?.nextCursor;
         if (!cursor) break;
@@ -264,7 +344,7 @@ export async function runMcpTest(o: TestOptions): Promise<TestResult> {
     }
     if (caps.prompts) {
       try {
-        const r = await request('prompts/list', {});
+        const r = await request('prompts/list', { ...meta });
         result.promptCount = (r?.prompts ?? []).length;
       } catch {
         /* optional */
@@ -272,7 +352,7 @@ export async function runMcpTest(o: TestOptions): Promise<TestResult> {
     }
     if (caps.resources) {
       try {
-        const r = await request('resources/list', {});
+        const r = await request('resources/list', { ...meta });
         result.resourceCount = (r?.resources ?? []).length;
       } catch {
         /* optional */
@@ -281,6 +361,7 @@ export async function runMcpTest(o: TestOptions): Promise<TestResult> {
     result.ok = true;
   } catch (e: any) {
     result.error = String(e?.message ?? e);
+    result.era = 'failed';
   } finally {
     try {
       child.stdin?.end();

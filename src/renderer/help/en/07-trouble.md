@@ -41,6 +41,12 @@ Self-signed certificates are not trusted by the OS. The signature is present and
 
 "Show in folder" starts the file manager directly with the file selected. On Windows 11 it may open as a new tab of an Explorer window that is already open, so check the tabs if you do not see it. The setup guide (.md) is shown inside the app, so you can read it even without an app for .md files.
 
+## An installed .mcpb shows "Server disconnected"
+
+- Check Claude Desktop's log for a server that starts and exits right away (whatever it wrote to stderr hints at the cause)
+- For packages that launch an app (for example ones imported from a web page), check that the app is installed, that its MCP server is enabled inside the app, and that the app is running. The steps are on the page you imported from
+- A .mcpb made by an older version of this app launches differently. Import again and rebuild (in Claude Desktop, remove the old extension before installing the new one)
+
 ## The port is already in use
 
 The Env tab has port checks and auto-assignment.

@@ -95,6 +95,7 @@ export interface PackAnalysis {
   fileCount: number;
   ignoredCount: number;
   breakdown: SizeBreakdown;
+  files: { path: string; bytes: number }[];
   secrets: SecretFinding[];
   issues: Issue[];
 }
@@ -130,7 +131,7 @@ export function analyzePack(opts: Pick<BuildOptions, 'root' | 'optimize' | 'extr
   const { map, ignoredCount, assetIssues } = gather(opts.root, manifest, opts);
   const secrets = filterSecrets(scanSecrets([...map.entries()].map(([p, f]) => ({ path: p, data: f.data }))), opts.secretAllow);
   const issues = [...lintManifest(opts.root, manifest, opts.lang), ...assetIssues];
-  return { fileCount: map.size, ignoredCount, breakdown: breakdownOf(map), secrets, issues };
+  return { fileCount: map.size, ignoredCount, breakdown: breakdownOf(map), files: [...map].map(([path, f]) => ({ path, bytes: f.data.length })), secrets, issues };
 }
 
 export async function buildMcpb(opts: BuildOptions, onLog?: (s: string) => void): Promise<BuildResult> {

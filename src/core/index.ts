@@ -21,3 +21,4 @@ export * from './envcheck';
 export * from './openapi';
 export * from './webImport';
 export * from './launcherSource';
+export * from './logdiag';

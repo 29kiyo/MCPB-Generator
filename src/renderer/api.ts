@@ -52,6 +52,7 @@ export interface AnalyzeResult {
   fileCount: number;
   ignoredCount: number;
   breakdown: SizeBreakdown;
+  files: { path: string; bytes: number }[];
   secrets: SecretFinding[];
   issues: Issue[];
 }

@@ -5,6 +5,7 @@ import { collectFiles, makeIgnore } from './files';
 import { applyPlatformDefaults, humanize, orderManifest, writeManifest } from './manifest';
 import { isSensitiveName } from './scanner';
 import { LAUNCHER_SOURCE } from './launcherSource';
+import { canRunDirect } from './webImport';
 import { exists, pick, readJson, run, slugify, which, writeFileEnsured } from './util';
 
 export type ServerKind = 'local-node' | 'local-python' | 'npx' | 'other';
@@ -221,8 +222,11 @@ export async function convertServer(entry: ClaudeServerEntry, outDir: string, o:
     writeFileEnsured(path.join(outDir, 'server', 'launcher.js'), LAUNCHER_SOURCE);
     const rest = argsToConfig(entry.args, user_config, o.lang, new Set());
     m.server = { type: 'node', entry_point: 'server/launcher.js', mcp_config: { command: 'node', args: ['${__dirname}/server/launcher.js', entry.command, ...rest] } };
-    m.compatibility.runtimes = { node: '>=18.0.0' };
-    warnings.push(L(`"${entry.command}" は同梱できないため、起動用ランチャーを作りました。配布先の PC にも "${entry.command}" が必要です`, `"${entry.command}" cannot be bundled; a launcher was generated. The target machine needs "${entry.command}" installed`));
+    // cmd.exe や絶対パスの実行ファイルは、ランチャーを挟まず直接起動する
+    const direct = canRunDirect(entry) && /(^|[\\/])cmd(\.exe)?$|^([A-Za-z]:[\\/]|\/)/i.test(entry.command);
+    if (direct) m.server.mcp_config = { command: entry.command, args: rest };
+    else m.compatibility.runtimes = { node: '>=18.0.0' };
+    warnings.push(direct ? L(`"${entry.command}" を直接起動します。配布先の PC にも必要です`, `"${entry.command}" is launched directly; the target machine needs it`) : L(`"${entry.command}" は同梱できないため、起動用ランチャーを作りました。配布先の PC にも "${entry.command}" が必要です`, `"${entry.command}" cannot be bundled; a launcher was generated. The target machine needs "${entry.command}" installed`));
   }
 
   if (Object.keys(user_config).length) {

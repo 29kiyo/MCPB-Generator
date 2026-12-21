@@ -33,7 +33,7 @@ export default function WebSub({ workspace, openProject }: { workspace: string; 
   const [authNote, setAuthNote] = useState<string | undefined>();
   const [sel, setSel] = useState<Set<string>>(new Set());
 
-  const platLabel = (p: WebPlatform) => ({ win32: 'Windows', darwin: 'macOS', linux: 'Linux', unix: 'macOS / Linux', any: L('共通', 'All') }[p]);
+  const platLabel = (p: WebPlatform) => ({ win32: 'Windows (win32)', darwin: 'macOS (darwin)', linux: 'Linux (linux)', unix: 'macOS (darwin) / Linux (linux)', any: L('共通', 'All') }[p]);
 
   const investigate = () =>
     guard(async () => {

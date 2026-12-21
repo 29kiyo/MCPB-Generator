@@ -3,6 +3,7 @@ import type { AssetSpec, BuildResult, HistoryEntry, ProjectConfig } from '../../
 import { api, type AnalyzeResult, type AuditItem, type LicenseReport } from '../api';
 import { useApp } from '../store';
 import { Icon } from '../Icons';
+import { FileList, LaunchCard } from './Extras';
 import { GuideViewer } from './Viewers';
 import { basename, DropZone, Field, fmtSize, HelpLink, IssueList, newJob, TextLog, useJobLog } from '../ui';
 
@@ -140,6 +141,10 @@ export default function BuildPanel() {
       <div className="row"><h2 className="grow">{L('ビルド', 'Build')}</h2><HelpLink topic="build" /></div>
       <p className="sub">{L('.mcpb を書き出す前の検証・サイズ確認・機密チェックから、署名・配布ガイド生成までをここで行います。', 'Validate, inspect size, scan for secrets, then package, sign and generate a distribution guide.')}</p>
 
+      <LaunchCard L={L} manifest={project.manifest} />
+      {bump === 'none' && history.some((h) => h.version === project.manifest?.version) && (
+        <div className="issue warn"><span className="dot" />{L(`${project.manifest.version} はビルド済みです`, `${project.manifest.version} was already built`)} <button className="btn small" onClick={() => setBump('patch')}>{L('パッチ番号を上げる', 'Bump patch')}</button></div>
+      )}
       <div className="card">
         <h3>{L('パッケージ設定', 'Packaging options')}</h3>
         <div className="grid2">
@@ -242,6 +247,7 @@ export default function BuildPanel() {
               </>
             )}
 
+            <FileList L={L} files={analysis.files} onExclude={(f) => guard(() => excludeFiles(f))} />
             <h3 style={{ marginTop: 14 }}>{L('サイズ内訳', 'Size breakdown')} <span className="dim">{analysis.fileCount} files / {fmtSize(analysis.breakdown.totalUnpacked)} ({L('展開時', 'unpacked')}, {L(`${analysis.ignoredCount} 件除外`, `${analysis.ignoredCount} excluded`)})</span></h3>
             {cfg.bundle !== 'none' && <div className="dim" style={{ marginBottom: 6 }}>{L('※ 依存関係の同梱は実ビルド時に行われるため、ここには含まれていません', 'Dependencies are fetched at build time and are not counted here')}</div>}
             <table>

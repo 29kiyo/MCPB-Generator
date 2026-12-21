@@ -365,3 +365,8 @@ td input[type='text'], td input[type='number'], td select { padding: 3px 8px 2px
 .hist-actions .btn, .hist-actions .badge { width: 100%; justify-content: center; text-align: center; white-space: nowrap; box-sizing: border-box; }
 .hist-actions .icon { justify-self: end; }
 .row .push-right { margin-left: auto; }
+
+/* 上部バーの文字は薄くしない */
+.topbar .station, .topbar .tool, .topbar .proj-close { color: #eef0ff; }
+.topbar .station:disabled { opacity: 0.6; }
+

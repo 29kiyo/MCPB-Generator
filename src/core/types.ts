@@ -91,6 +91,8 @@ export interface ToolInfo {
 }
 
 export interface TestResult {
+  era?: 'modern' | 'legacy' | 'failed';
+  eraDetail?: string;
   ok: boolean;
   durationMs: number;
   command: string;
