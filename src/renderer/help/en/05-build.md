@@ -37,3 +37,9 @@ After "Build .mcpb", the result appears as a **tag** showing version, file name,
 - The default output is `dist-mcpb` inside the project; change it with "Change"
 - With "Generate setup guide" on, a guide covering installation, settings and troubleshooting is written as well (also inside the .mcpb as `docs/SETUP_GUIDE.md`)
 - Past builds are listed under **Build history**
+
+## Checks before building
+
+- **How it launches**: shows, per OS, direct or via launcher, with the actual command
+- **Files to be packed**: available after the pre-flight check; selected files are added to the ignore patterns
+- **Version**: if this version was already built, a button bumps the patch number

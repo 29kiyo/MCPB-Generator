@@ -56,3 +56,5 @@ Projects that do not run from source, such as Rust or Go, are built from the **p
 ## Existing .mcpb
 
 Drop a .mcpb to unpack and edit it. A signed file loses its signature when rebuilt (you can sign it again).
+
+Note: `cmd.exe` and executables given by absolute path are launched directly, without the launcher.

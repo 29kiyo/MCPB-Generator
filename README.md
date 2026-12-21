@@ -29,9 +29,9 @@ MCP サーバー・Web API・Claude の設定・GitHub のリポジトリ・Web 
 
 作ったあとは、次の機能で仕上げます。
 
-- **テスト**: 実際にサーバーを起動して、ツールの一覧が返ってくるか確かめます (通信ログとヒント付き)
+- **テスト**: 実際にサーバーを起動して、ツールの一覧が返ってくるか確かめます (通信ログとヒント付き)。本番の前に別プロセスで新旧のプロトコル (`server/discover` / `initialize`) を判定し、結果のコピーと、Claude Desktop のログ診断もできます
 - **検査**: manifest の検証と自動修正、機密情報のチェック、依存関係の脆弱性とライセンスの確認、サイズの内訳
-- **ビルド**: 依存関係の同梱、単一ファイル化、署名、バージョン更新、ビルド履歴、配布用のセットアップ手順書の自動生成
+- **ビルド**: 依存関係の同梱、単一ファイル化、署名、バージョン更新、ビルド履歴、配布用のセットアップ手順書の自動生成。OS ごとの起動方法と同梱ファイルを事前に確認できます
 - **サンプル**: `samples/claude_desktop_config.sample.json` は、「Claude 設定JSON から」を試すための設定ファイルです (中身はダミー値です)
 - **プリセット**: 24 種類のひな形 (Slack / GitHub / Notion / Roblox Studio / Blender など) と、自作の保存
 - **ヘルプ**: アプリの中に、使い方・用語集・困ったときの対処があります (日本語 / English)
@@ -169,7 +169,7 @@ npm run licenses    :: THIRD-PARTY-NOTICES.txt だけを作り直す
 
 ## 動作確認の状況
 
-- コア: `npm test` (28 件。Web ページからの取り込み、OpenAPI の変換、動作環境の確認を含む)
+- コア: `npm test` (35 件。Web ページからの取り込み、OpenAPI の変換、動作環境の確認を含む)
 - 実際に公開されているドキュメントのページ (Windows 用と macOS 用の2つの設定を1つにまとめるもの) と、OpenAPI の仕様書の URL を直接入力したもの
 - 実際に公開されている GitHub リポジトリ (Node 製のモノレポのサブフォルダ) の取り込み → ビルド → テスト → 依存同梱 → .mcpb
 - Releases にビルド済みバイナリがある Rust 製サーバー (Windows / macOS) からの組み立て
@@ -178,7 +178,7 @@ npm run licenses    :: THIRD-PARTY-NOTICES.txt だけを作り直す
 - ポータブル exe / zip / Inno Setup インストーラーの作成、インストール → 起動 → アンインストール (Inno Setup 7 で確認)
 - `actionlint` によるワークフローの構文検査 (実際の GitHub 上での実行は未確認)
 - 公式 `@anthropic-ai/mcpb` CLI による manifest 検証と .mcpb の読み取り
-- 未確認: 作った .mcpb を Claude Desktop 本体にインストールして動かすところ (`samples\hello-mcpb-0.1.0.mcpb` で試せます)
+- 作った .mcpb を Claude Desktop にインストールして認識されること (すべての種類のサーバーで確認したわけではありません)
 
 ## 実装上の注意
 

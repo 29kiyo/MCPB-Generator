@@ -23,3 +23,9 @@ Tick **Minimal environment** to run closer to a user's PC, without extra environ
 When a test fails you get hints. The **traffic log** shows what was sent, what came back, and the server's stderr. Click a row to expand the JSON.
 
 > In MCP stdio, stdout is reserved for the protocol. Write logs to stderr.
+
+## Protocol era, copying results, log check
+
+- Before the real test, a separate process receives `server/discover` and the result shows modern or legacy. Legacy only means falling back to `initialize`; it is not an error by itself
+- "Copy result" collects the verdict, command and log. Secrets are masked, but not perfectly, so check before sharing
+- At the bottom of the Test tab, choose Claude Desktop's `mcp-server-<name>.log` to see likely causes
